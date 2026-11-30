@@ -183,14 +183,20 @@ SOL balance checks every 300 s (with alerts, and airdrop top-ups on devnet), an 
 The half-spread that shapes every book is **not a forecasting model**. No trained model is in the live path: a linear-quantile forecaster measured net-negative in research, because inside a `max()` with the floors it could only widen, taxing flow without adding protection. The live spread is a max-of-floors stack:
 
 ```
-half_spread = max(
-    realized-q90 ratchet,    # trailing empirical q90 of window |moves|;
-                             # warms within ~8 windows
-    floor_mult × σ_60d,      # slow auto-floor from 60-day unconditional vol;
-                             # self-corrects mis-set listing floors
+slow_base = max(
+    realized-q90_60 ratchet, # slow 60-window (~2.5 h) empirical q90 of |moves|
+    floor_mult × σ_60d,      # slow auto-floor from 60-day unconditional vol
     oracle_conf + fixed,     # never quote inside oracle uncertainty
     min_bps,                 # per-market static boot floor:
 )                            # QQQ 18, SPY 15, XAU 18, NVDA 30
+
+half_spread = max(
+    slow_base × open_mult(t),# causal Glosten-Milgrom opening-bell decay (09:30–10:00 ET
+                             # equities only, τ = 12 min; self-calibrates open/midday ratio
+                             # shrunk toward 2.5×, identically 1.0× from 10:00 ET onward)
+    realized-q90_8 ratchet,  # fast 8-window (~20 min) empirical q90; non-stacking so it
+                             # catches sudden shocks without double-counting the opening bell
+)
 ```
 
 Two post-processing steps follow. Above `freeze_trigger`, the book **freezes**: it stops repositioning and floats rather than chasing a disorderly tape. And a **protective drift skew** widens the trend-adverse side by ×(1 + |z|), where `z` is a 5-scale geometric **kernel voter** across `[20, 40, 80, 120, 160]` sampling windows (`mean(sign(z_w)) × median(|z_w|)`, clipped to `[-2, 2]`), while the other side **never tightens**. When shorter and longer horizons disagree during chop, the sign consensus dampens the skew and cuts the unnecessary spread tax by ~26% while lifting 1-hour trend alignment (+50% to +130% on 5-year intraday futures replays). The antisymmetric variant, which also tightened the other side, was falsified.
