@@ -56,14 +56,14 @@ One per cluster (`BcGR8kuGCiMhwonyztXZHEZtjJXxXVRgjwbn58bUfXtw` on devnet). The 
 
 | Field | Type | Purpose |
 |---|---|---|
-| `total_deposits` | u64 | Principal added by `admin_fund`, net of `admin_withdraw`. Sets the `deposit_profit` tax tier |
+| `total_deposits` | u64 | Principal added by `admin_fund`, net of `admin_withdraw` |
 | `last_admin_fund_at` | u64 | Unix time of the last `admin_fund`. Informational |
 | `total_fees_accumulated` | u64 | Net `deposit_profit` plus recorded recall fees |
 | `market_allocations` | `Vec<MarketAllocation>` | cUSDC allocated per market (`market_id`, `allocated_usdc`); at most 10 entries |
 | `protocol_buffer` | `ProtocolBuffer` | Yield accumulated, losses absorbed, balance, target (1,000 bps) and an above-target flag |
 | `liquidity_seed_threshold` | u64 | Idle balance below which the keeper doesn't allocate (1,000 cUSDC on devnet) |
 | `authority` | Pubkey | Global admin signer |
-| `admin_wallet` | Pubkey | Owner of the account that receives the `deposit_profit` tax |
+| `admin_wallet` | Pubkey | Owner checked on `admin_token_account` (retained for `deposit_profit` ABI compatibility; receives 0) |
 | `bump` | u8 | PDA bump |
 
 `allocate_to_market` adds a `market_allocations` entry the first time it funds a market. The table is informational and holds 10 entries, fewer than the markets, so it never blocks a move. Once it is full, a market without an entry takes over one whose allocation has been fully returned. If there is none, the move still goes ahead, and the market's own `allocated_from_global` is the only record. Until the upgrade of 11 Oct 2026, funding an 11th market failed with `MaxDeploymentsExceeded`. As of 11 Oct 2026, five entries exist: QQQ, SPY, XAU, MSTR (closed on 12 Oct 2026, its allocation fully returned) and the delisted VXX market.
@@ -394,7 +394,7 @@ Move cUSDC between the global vault and a market's CLP vault, updating `allocate
 
 #### `deposit_profit(params: DepositProfitParams)` (`global_clp.authority` or a registered keeper)
 
-`DepositProfitParams { amount: u64, source: u8 }`. Since 13 Oct 2026 the `keeper` signer must be `global_clp.authority` or a wallet in `RevenueAttribution.keeper_authorities` (else `Unauthorized`). Moves `amount` of cUSDC out of `keeper_source`, a token account the `keeper` signer controls. A tiered tax goes to `admin_token_account`, which must be owned by `admin_wallet`. The rest goes to the global vault and `total_fees_accumulated`. The tier follows `total_deposits`: 15% below \$5M, 10% up to \$25M and 5% above. The net amount counts as keeper flow in `RevenueAttribution`, under `deposit_by_source[source]` (0 arb, 1 recycled LP fees, 2 yield harvest, 3 other; unknown tags count as 3). Accounts: `global_clp`, `keeper`, `keeper_source`, `global_vault`, `admin_token_account`, `token_program`, `revenue_attribution` (last).
+`DepositProfitParams { amount: u64, source: u8 }`. Since 13 Oct 2026 the `keeper` signer must be `global_clp.authority` or a wallet in `RevenueAttribution.keeper_authorities` (else `Unauthorized`). Moves 100% of `amount` of cUSDC from `keeper_source` (a token account controlled by `keeper`) into the global vault and adds it to `total_fees_accumulated`. `GlobalClp::get_dev_tax_pct()` always returns 0, so nothing is transferred to `admin_token_account` (which remains in the account list for ABI compatibility and must still be owned by `admin_wallet`). The full amount counts as keeper flow in `RevenueAttribution`, under `deposit_by_source[source]` (0 arb, 1 recycled LP fees, 2 yield harvest, 3 other; unknown tags count as 3). Accounts: `global_clp`, `keeper`, `keeper_source`, `global_vault`, `admin_token_account`, `token_program`, `revenue_attribution` (last).
 
 #### `collect_fees(amount: u64)` (`clp.authority`)
 

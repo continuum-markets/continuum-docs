@@ -110,7 +110,7 @@ QQQ, SPY and XAU used to share a unified vault, a PDA with seeds `[b"unified_vau
 
 ## Fee recipient
 
-Mint and redeem take a `devTokenAccount`, which must be a cUSDC account owned by `Market.fee_recipient`. It receives the dev tax (10% of each fee). Read `fee_recipient` from the Market account rather than hard-coding it. Since 12 Oct 2026 every live market pays the dev tax to the treasury:
+Mint and redeem take a `devTokenAccount`, which must be a cUSDC account owned by `Market.fee_recipient`. It receives 100% of each mint and redeem fee. Read `fee_recipient` from the Market account rather than hard-coding it. Since 12 Oct 2026 every live market routes fees to the treasury:
 
 | Markets | `fee_recipient` | Its cUSDC ATA |
 |---|---|---|

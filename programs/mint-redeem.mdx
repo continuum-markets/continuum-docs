@@ -24,7 +24,7 @@ Fields in IDL order. Prices and amounts are 1e6 fixed point (6 decimals).
 | Field | Type | Meaning |
 |---|---|---|
 | `authority` | Pubkey | Market authority. Signs the admin instructions; set to the `initialize_market` signer. |
-| `fee_recipient` | Pubkey | Owner of the cUSDC account that receives the dev tax (`devTokenAccount`). |
+| `fee_recipient` | Pubkey | Owner of the cUSDC account (`devTokenAccount`) that receives 100% of each mint and redeem fee. |
 | `asset_symbol` | String | Ticker, at most 10 bytes. The PDA seed. |
 | `oracle_address` | Pubkey | Account that mint and redeem require as `oracle`. On devnet it is the market's `OracleConfig` PDA. |
 | `oracle_type` | OracleType | `Pyth`, `Switchboard` or `Continuum`. `Switchboard` is rejected; live markets use `Continuum`. |
@@ -52,7 +52,7 @@ Fields in IDL order. Prices and amounts are 1e6 fixed point (6 decimals).
 | `worst_case_config` | WorstCaseQuotingConfig | `enabled`, plus confidence multipliers for `Normal`, `ProxyMode` and `Stress` (100, 150, 300). They apply only to a market whose band rule is off; see `band_sigmas_x100`. |
 | `oracle_confidence` | u64 | Confidence band c, adjusted like the price. |
 | `keeper_authority` | Pubkey | Keeper signer. |
-| `dev_tax_pct` | u8 | Percent of each fee sent to the fee recipient (10 on every market). |
+| `dev_tax_pct` | u8 | Retained for account layout compatibility (defaults to 100 on new markets). Mint and redeem always send 100% of each fee to `fee_recipient`. |
 | `yield_ceiling_bps` | u16 | Largest share of `total_collateral` that may be deployed to yield. 0 until `configure_yield_ceiling` sets it. The ceiling may reach 10,000 bps (100%). Read on 13 Oct 2026, all 13 markets then live were set to 10,000. |
 | `deployed_to_yield` | u64 | Collateral deployed to yield. |
 | `total_yield_harvested` | u64 | Cumulative harvested yield. |
@@ -150,7 +150,7 @@ A mint prices L at P + c and S at K / (P − c) × γ(P − c). A redeem prices 
 
 The charged fee is `mint_fee_bps` or `redeem_fee_bps` times the state's fee multiplier from `risk_fee_config`. The multiplier is 1× in `Normal`. Since 20 Nov 2026 `proxy_fee_multiplier` and `stress_fee_multiplier` are both 100 on every live market, so the charged fee is the posted fee in every state. The program default is 1.5× in `ProxyMode`, 3× in `Stress`, and in `Recovery` 3× falling to 1× over the hour after the market enters `Recovery` (`risk_state_updated_at`). No waiver or discount applies, and donating earns none. The keeper posts both fees through `update_market` as `clamp(fee_mult × half-spread, 10, 100)` bps, using its own half-spread estimate for the market (`fee_mult` defaults to 1.0). As of 10 Oct 2026 the posted fees are QQQ 18, SPY 16, NVDA 31 and EUR, GBP and JPY 10 bps, and each is charged as posted.
 
-The mint fee comes out of the deposit; the redeem fee comes out of the gross payout after any haircut. `dev_tax_pct` (10%) of each fee goes to the fee recipient's cUSDC account, the treasury on every live market since 12 Oct 2026. The rest stays in the vault and counts in `total_collateral`.
+The mint fee comes out of the deposit; the redeem fee comes out of the gross payout after any haircut. 100% of each fee goes to the fee recipient's cUSDC account, the treasury on every live market since 12 Oct 2026. On mint, `collateral_amount - fee` enters the vault and `total_collateral`; on redeem, `return` goes to the user and `fee` goes to the fee recipient, so `total_collateral` drops by the full `payout`.
 
 ### Decay windows
 
@@ -217,7 +217,7 @@ Burns L or S from the signer's own token account with no payout, which lowers th
 
 #### `initialize_market(params: InitMarketParams)`
 
-`InitMarketParams { asset_symbol, oracle_type, initial_l_price, initial_s_price, mint_fee_bps, redeem_fee_bps, keeper_authority }`. Only the mint-redeem program's upgrade authority can call it: the instruction takes the program and its `program_data` as its last two accounts and fails with `UnauthorizedInitializer` (6046) for any other signer. The signer becomes `market.authority` and `fee_recipient`. The symbol must be at most 10 bytes, both fees at most 1,000 bps, and both prices above 0. `oracle_type` must be `Pyth` or `Continuum`, and for `Continuum` the `oracle` account must be the market's `OracleConfig` PDA. The instruction doesn't create the L and S mints or the vault: they must already exist, with the Market PDA as mint authority of both mints. A new market starts in `Normal` with `user_twap_price = initial_l_price`, `dev_tax_pct` 10, the default risk-fee and worst-case settings, and a 1/1 price adjustment. It also sets `yield_enabled = true` and leaves `yield_ceiling_bps` at 0, so harvests can run at once but nothing can be deployed to a lending venue until `configure_yield_ceiling` raises the ceiling. The full sequence is in [listing a market](/programs/overview#listing-a-market-operator-process).
+`InitMarketParams { asset_symbol, oracle_type, initial_l_price, initial_s_price, mint_fee_bps, redeem_fee_bps, keeper_authority }`. Only the mint-redeem program's upgrade authority can call it: the instruction takes the program and its `program_data` as its last two accounts and fails with `UnauthorizedInitializer` (6046) for any other signer. The signer becomes `market.authority` and `fee_recipient`. The symbol must be at most 10 bytes, both fees at most 1,000 bps, and both prices above 0. `oracle_type` must be `Pyth` or `Continuum`, and for `Continuum` the `oracle` account must be the market's `OracleConfig` PDA. The instruction doesn't create the L and S mints or the vault: they must already exist, with the Market PDA as mint authority of both mints. A new market starts in `Normal` with `user_twap_price = initial_l_price`, `dev_tax_pct = 100`, the default risk-fee and worst-case settings, and a 1/1 price adjustment. It also sets `yield_enabled = true` and leaves `yield_ceiling_bps` at 0, so harvests can run at once but nothing can be deployed to a lending venue until `configure_yield_ceiling` raises the ceiling. The full sequence is in [listing a market](/programs/overview#listing-a-market-operator-process).
 
 ### Keeper (signer = `market.keeper_authority`)
 
@@ -235,7 +235,7 @@ Posts the market's buffer over parity, clamped to 100 to 5,000 bps (a target rat
 
 #### `settle_redemption(params: SettleRedemptionParams)`
 
-Pays the largest part of a request that the vault's cash covers now, up to `max_l_amount` of L with the matching share of S. Prices, haircut, fee and dev tax work exactly as in `redeem_paired`. It burns that part from escrow, pays the owner and updates the request. Unlike `redeem_paired`, it may spend the cash of a treasury advance, but never more than the vault holds. It fails with `NothingToSettle` (6053) when the request is empty or no part of it fits. When the request is paid in full and the owner is passed, the escrows and the request close and the rent goes back to the owner. Emits `RedemptionSettled` and `PairedActionExecuted`.
+Pays the largest part of a request that the vault's cash covers now, up to `max_l_amount` of L with the matching share of S. Prices, haircut and fee routing (100% to `fee_recipient`) work exactly as in `redeem_paired`. It burns that part from escrow, pays the owner and updates the request. Unlike `redeem_paired`, it may spend the cash of a treasury advance, but never more than the vault holds. It fails with `NothingToSettle` (6053) when the request is empty or no part of it fits. When the request is paid in full and the owner is passed, the escrows and the request close and the rent goes back to the owner. Emits `RedemptionSettled` and `PairedActionExecuted`.
 
 #### `keeper_mint_single`, `keeper_redeem_single`, `keeper_burn_single`
 
@@ -265,7 +265,7 @@ Like `keeper_redeem_single`, but it burns from CLP-owned token accounts and pays
 
 #### `update_market(mint_fee_bps?, redeem_fee_bps?, is_active?, dev_tax_pct?)`
 
-Fees at most 1,000 bps each; `dev_tax_pct` at most 25. The keeper posts fees through this instruction.
+Fees at most 1,000 bps each; `dev_tax_pct` at most 100 (retained for layout compatibility, with 100% of each fee routed to `fee_recipient`). The keeper posts fees through this instruction.
 
 #### `update_keeper_authority(new_keeper_authority)`, `update_market_oracle(oracle_type)`, `update_fee_recipient(new_recipient)`
 

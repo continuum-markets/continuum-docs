@@ -40,7 +40,7 @@ The keeper posts one fee per market and writes it to both `mint_fee_bps` and `re
 
 The program multiplies the posted fee by the multiplier stored for the risk state. Since 20 Nov 2026 that multiplier is 1× in every state on every live market, so a posted 18 bps is charged as 18 bps. The multiplier never lowers a fee.
 
-The dev tax, `fee × dev_tax_pct / 100`, goes to the fee recipient; `dev_tax_pct` is 10 on every market (10 Oct 2026). Since 12 Oct 2026 every live market's fee recipient is the treasury → [Addresses → Fee recipient](/reference/addresses#fee-recipient). The other 90% of the fee stays in the collateral vault and counts toward `total_collateral`, where it backs the market. Nothing waives or discounts it, and donating to a vault earns no waiver.
+100% of `fee` goes to `market.fee_recipient` (`devTokenAccount`), which has been the treasury on every live market since 12 Oct 2026 → [Addresses → Fee recipient](/reference/addresses#fee-recipient). The remaining `net = collateral_amount - fee` enters the collateral vault and counts toward `total_collateral`, where it backs the newly minted pair. Nothing waives or discounts the fee, and donating to a vault earns no waiver.
 
 ## Price freshness
 
@@ -157,20 +157,20 @@ The state picks the price and whether mint is open. It does not change the fee o
 ## What you receive
 
 ```
-dev_tax = fee * dev_tax_pct / 100              // dev_tax_pct = 10
+// 100% of fee routes to fee_recipient (treasury); net = collateral_amount - fee
 
 user cUSDC account        -collateral_amount
-collateral vault          +(collateral_amount - dev_tax)
-fee recipient             +dev_tax
+collateral vault          +(collateral_amount - fee)
+fee recipient             +fee
 user L account            +qty_L
 user S account            +qty_S
 
 market.total_l_supply    += qty_L
 market.total_s_supply    += qty_S
-market.total_collateral  += collateral_amount - dev_tax
+market.total_collateral  += collateral_amount - fee
 ```
 
-The program then emits `PairedActionExecuted` with `action` 0, the amounts minted, `fee_amount` and `dev_tax`.
+The program then emits `PairedActionExecuted` with `action` 0, the amounts minted, `fee_amount` and `dev_tax` (which equals `fee_amount`).
 
 L and S are classic SPL tokens with 6 decimals and no freeze authority. You can transfer them, trade them on the [bin books](/flows/trade), or hold them in other programs. There is no lockup.
 

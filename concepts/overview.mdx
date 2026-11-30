@@ -86,7 +86,7 @@ In the app, a market order is a committed order while the market is open, unless
 ```
 1. User wallet            ─── mint_paired(100 cUSDC)       ──►  mint-redeem program
 2. mint-redeem reads      ─── user_twap_price (≤ 300 s old)      from the Market account
-3. mint-redeem transfers  ─── 100 cUSDC less the dev tax   ──►  collateral vault
+3. mint-redeem transfers  ─── 100 cUSDC less the fee       ──►  collateral vault
 4. mint-redeem mints      ─── L_qty long tokens            ──►  user's long ATA
 5. mint-redeem mints      ─── S_qty short tokens           ──►  user's short ATA
 ```

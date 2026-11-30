@@ -36,7 +36,7 @@ Public fields you'll likely read:
 | `collateral_mint` | Pubkey | cUSDC mint. |
 | `collateral_vault` | Pubkey | Token account holding the backing cUSDC: the Market PDA's cUSDC ATA on every live market. |
 | `oracle_address` | Pubkey | The market's `OracleConfig` PDA, passed to mint and redeem as `oracle`. The keeper doesn't update it on devnet, so it is not a price source. |
-| `fee_recipient` | Pubkey | Owner of the cUSDC account (`devTokenAccount`) that receives the dev tax. |
+| `fee_recipient` | Pubkey | Owner of the cUSDC account (`devTokenAccount`) that receives 100% of each mint and redeem fee (the treasury on every live market). |
 | `mint_fee_bps` / `redeem_fee_bps` | u16 | Fees the keeper posts, `clamp(fee_mult × half-spread, 10, 100)` bps. The risk-state multiplier applies on top; it is 1× on every live market. |
 | `initial_l_price` / `initial_s_price` | u64 | Prices set at init, scaled by 1e6. Their product is the constant `K`. `reanchor_gamma` can fold γ into `initial_s_price`. |
 | `total_l_supply` / `total_s_supply` | u64 | Outstanding supply on each side. |
@@ -50,7 +50,7 @@ Public fields you'll likely read:
 | `decay_open_price` / `decay_open_ts` / `decay_flags` | u64 / i64 / u8 | The current decay window's open price (1e6) and time, and the flags. Bit 0 set means the program prices decay for this market (`set_decay_mode`). 0 and 0 mean no window. See [NAV](/concepts/nav#volatility-decay). |
 | `book_fee_live_bps` / `book_fee_stale_bps` | u16 | Taker fee on order-book fills through the trading program while the price is live and while it is stale, at most 50 bps each, 0 by default and 5 on all ten live markets. See [Order book](/flows/order-book#taker-fee). |
 | `keeper_authority` | Pubkey | Signer the program requires for the keeper's price, γ (on markets not in decay mode) and buffer-target updates. |
-| `dev_tax_pct` | u8 | Share of each fee sent to `fee_recipient` (10%). The rest stays in the vault. |
+| `dev_tax_pct` | u8 | Retained in state for layout compatibility (defaults to 100 on new markets). Mint and redeem always route 100% of each fee to `fee_recipient`. |
 
 Full schema in the [mint-redeem reference](/programs/mint-redeem).
 

@@ -36,7 +36,7 @@ return   = payout - fee
 
 `total_claims` values every outstanding L and S at the same quotes. While the vault holds at least that much, `payout` equals `gross`. If it holds less, every redeemer gets the same pro-rata share (see [below](#under-collateralization-pro-rata-redemption)). The fee is charged on `payout`.
 
-The fee is the same posted value as the mint fee: QQQ posted 18 bps on 10 Oct 2026, and since 20 Nov 2026 the charged fee is the posted fee. A tenth of the fee (`dev_tax`) goes to the fee recipient, and the rest stays in the vault. See [Mint fees](/flows/mint#fees).
+The fee is the same posted value as the mint fee: QQQ posted 18 bps on 10 Oct 2026, and since 20 Nov 2026 the charged fee is the posted fee. 100% of the fee goes to `market.fee_recipient` (the treasury). See [Mint fees](/flows/mint#fees).
 
 A worked example, from before the 20 Nov 2026 change, when the fee was 1.5× the posted fee, with QQQ's last push before the weekend, at 20:15 UTC on 9 Oct 2026: L's NAV was 751.27 cUSDC and S's was 304.599737, with γ at 0.99321461. QQQ quoted at NAV because its worst-case quoting was off then (it was switched on on 21 Nov 2026). At that price, redeeming 0.663742 QQQL with 1.637066 QQQS gives a gross of 997.299325 cUSDC, a 27 bps fee of 2.692708 and a return of 994.606617 cUSDC.
 
@@ -56,7 +56,7 @@ Redeem takes the mint accounts, with the same names and checks, plus one ignored
 | `userLongAccount`, `userShortAccount` (mut) | The accounts the burns come from |
 | `longMint`, `shortMint` (mut) | From the market |
 | `collateralVault` (mut) | Pays out the cUSDC |
-| `devTokenAccount` (mut) | The fee recipient's cUSDC account; receives `dev_tax` |
+| `devTokenAccount` (mut) | The fee recipient's cUSDC account; receives 100% of `fee` |
 | `oracle` | `market.oracle_address` |
 | `tokenProgram` | SPL Token |
 | `collateralAuthority` (optional) | Ignored. The program never reads this slot and accepts any account. Pass `null`, and Anchor sends mint-redeem's program ID |
@@ -113,7 +113,7 @@ The redemption runs in the panel. Each sale opens in the Trade ticket with the a
 
 ## Limits
 
-There is no fixed size cap, and the market's [exposure cap](#exposure-cap) does not apply to redemptions. A redeem can't burn more than the market's outstanding supply of either leg (`InvalidAmount`). The payout plus `dev_tax` must fit within the market's liquid collateral, `total_collateral` minus `deployed_to_yield`, and within the vault's token balance (`InsufficientLiquidCollateral`). When it doesn't, [queue a redemption request](#when-the-vault-cannot-pay-yet) instead. The program doesn't check your balances; burning more than you hold fails inside SPL Token.
+There is no fixed size cap, and the market's [exposure cap](#exposure-cap) does not apply to redemptions. A redeem can't burn more than the market's outstanding supply of either leg (`InvalidAmount`). The full `payout` (`return + fee`) must fit within the market's liquid collateral, `total_collateral` minus `deployed_to_yield`, and within the vault's token balance (`InsufficientLiquidCollateral`). When it doesn't, [queue a redemption request](#when-the-vault-cannot-pay-yet) instead. The program doesn't check your balances; burning more than you hold fails inside SPL Token.
 
 ## Exposure cap
 
@@ -156,7 +156,7 @@ A redeem can never pay out more than the vault holds, because `gross` can't exce
 | `BelowMinimum` | 6019 | The balanced pair is worth less than 10 cUSDC at the quotes |
 | `TwapNotAvailable` | 6012 | The price is 0 or more than 300 s old. Usually the underlying market is closed |
 | `RedeemNotAllowedInStress` | 6010 | The market is in `Stress` |
-| `InsufficientLiquidCollateral` | 6022 | The payout plus `dev_tax` exceeds the market's liquid collateral or the vault balance. Queue a [redemption request](#when-the-vault-cannot-pay-yet), or retry after the keeper recalls from lending |
+| `InsufficientLiquidCollateral` | 6022 | The full `payout` (`return + fee`) exceeds the market's liquid collateral or the vault balance. Queue a [redemption request](#when-the-vault-cannot-pay-yet), or retry after the keeper recalls from lending |
 | `MarketNotActive` | 6000 | `market.is_active` is false |
 | `OraclePriceUnavailable` | 6005 | A worst-case quote came out as 0 |
 | `Unauthorized` | 6021 | `devTokenAccount` isn't owned by `market.fee_recipient` |
@@ -167,20 +167,20 @@ See the [full error catalog](/reference/errors).
 ## What you receive
 
 ```
-dev_tax = fee * dev_tax_pct / 100              // dev_tax_pct = 10
+// 100% of fee routes to fee_recipient (treasury); payout = return + fee
 
 user cUSDC account        +return
-collateral vault          -(return + dev_tax)
-fee recipient             +dev_tax
+collateral vault          -payout
+fee recipient             +fee
 user L account            -l_amount (burned)
 user S account            -s_amount (burned)
 
 market.total_l_supply    -= l_amount
 market.total_s_supply    -= s_amount
-market.total_collateral  -= return + dev_tax
+market.total_collateral  -= payout
 ```
 
-The rest of the fee never leaves the vault. The program then emits `PairedActionExecuted` with `action` 1, `gross_collateral_amount` (the payout), `collateral_amount` (the return), `fee_amount` and `dev_tax`.
+The program then emits `PairedActionExecuted` with `action` 1, `gross_collateral_amount` (the payout), `collateral_amount` (the return), `fee_amount` and `dev_tax` (which equals `fee_amount`).
 
 ## See also
 

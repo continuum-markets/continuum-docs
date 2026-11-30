@@ -23,7 +23,7 @@ Codes 6029 and 6030 are reserved placeholders: the γ rate caps they reported we
 | 6005 | `0x1775` | `OraclePriceUnavailable` | `Oracle price unavailable` | No usable price: a Normal-state oracle read failed (Pyth older than 60 s, or confidence over 2% of price), the confidence band is as wide as the price, or a keeper write carried a rejected source timestamp. |
 | 6006 | `0x1776` | `MathOverflow` | `Math overflow` | Arithmetic overflow. Not expected in normal use. |
 | 6007 | `0x1777` | `SymbolTooLong` | `Asset symbol too long` | `initialize_market` symbol over 10 bytes, or `create_token_metadata` name over 32, symbol over 10 or URI over 200 bytes. |
-| 6008 | `0x1778` | `FeeTooHigh` | `Fee too high (max 10%)` | A mint or redeem fee above 1,000 bps, or `dev_tax_pct` above 25. |
+| 6008 | `0x1778` | `FeeTooHigh` | `Fee too high (max 10%)` | A mint or redeem fee above 1,000 bps, or `dev_tax_pct` above 100. |
 | 6009 | `0x1779` | `MintNotAllowedInStress` | `Minting not allowed during Stress mode` | The market is in `Stress` and `allow_mint_in_stress` is false (the default, and the setting on every live market). Use the bin book. |
 | 6010 | `0x177a` | `RedeemNotAllowedInStress` | `Redeeming not allowed during Stress mode` | The market is in `Stress` and `allow_redeem_in_stress` is false (the default, and the setting on every live market). Use the bin book. |
 | 6011 | `0x177b` | `ExceedsStressMintCap` | `Amount exceeds stress mode mint cap` | Stress only, when minting is allowed and `stress_mint_cap` is non-zero: the deposit is above the cap. Live markets block mint in Stress, so this can't fire today. |

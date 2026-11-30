@@ -40,7 +40,7 @@ fee_bps     = clamp(fee_mult × half_spread, 10, 100)      fee_mult = 1.0 on eve
 charged_bps = fee_bps × risk-state multiplier             1× in every state since 20 Nov 2026
 ```
 
-`half_spread` is the long book's half-spread from the keeper's [spread engine](/concepts/keeper#the-spread-engine-model-free), and the keeper posts the result as both the mint and the redeem fee. The charged fee is the posted fee. Of every fee, 90% stays in the market's collateral vault, raising the collateral ratio directly, and 10% is the dev tax. Higher vol means a bigger convexity gap and a proportionally higher hurdle.
+`half_spread` is the long book's half-spread from the keeper's [spread engine](/concepts/keeper#the-spread-engine-model-free), and the keeper posts the result as both the mint and the redeem fee. The charged fee is the posted fee, and 100% of every fee routes to the treasury (`fee_recipient`), strengthening the protocol-wide reserve behind `backstop_market`. Higher vol means a bigger convexity gap and a proportionally higher hurdle.
 
 ### 3. Posted overcollateralization buffer
 
@@ -123,13 +123,12 @@ What a trader sees depends on the venue. A committed order fills up to the room 
 
 ## How the collateral ratio refills
 
-Five channels push the ratio up over time:
+Four channels push the ratio up over time:
 
-1. 90% of every mint and redeem fee stays in the vault, immediately.
-2. Each volatility-decay step marks short claims down. On a program-priced market that happens at every read, not only when a post lands.
-3. When the price moves back toward a position's mint price, its claim falls and the vault over-collateralizes passively.
-4. Collateral can be added directly. Anyone can call `donate_to_vault`, and the market authority can call `fund_collateral`. Neither grants a fee waiver or any other reward, and neither needs a fresh price. The CLP's `backstop_market` moves cUSDC from the treasury into a market's vault the same way. CLP trading profits reach a market's collateral only through these. The keeper calls `backstop_market` when a market falls below 100% or stays short of its target (see [Treasury backstop](#treasury-backstop)), and calls neither of the others. On 11 Oct 2026, `fund_collateral` brought 13 markets up to their 102% target; XAU was already above it.
-5. Harvested collateral yield is added to `total_collateral` by `harvest_collateral_yield`.
+1. Each volatility-decay step marks short claims down. On a program-priced market that happens at every read, not only when a post lands.
+2. When the price moves back toward a position's mint price, its claim falls and the vault over-collateralizes passively.
+3. Collateral can be added directly. Anyone can call `donate_to_vault`, and the market authority can call `fund_collateral`. Neither grants a fee waiver or any other reward, and neither needs a fresh price. The CLP's `backstop_market` moves cUSDC from the treasury into a market's vault the same way. Mint and redeem fees, order-book taker fees, and CLP trading profits build the treasury and reach a market's collateral through `backstop_market`. The keeper calls `backstop_market` when a market falls below 100% or stays short of its target (see [Treasury backstop](#treasury-backstop)), and calls neither of the others. On 11 Oct 2026, `fund_collateral` brought 13 markets up to their 102% target; XAU was already above it.
+4. Harvested collateral yield is added to `total_collateral` by `harvest_collateral_yield`.
 
 On devnet, collateral yield is emulated. Every live market has `yield_enabled = true` as of 11 Oct 2026. Each hour the keeper mints the cUSDC that its mainnet lending plan would have earned on a market's collateral and harvests it into that market, which raises its collateral ratio. Nothing is actually lent on devnet.
 
