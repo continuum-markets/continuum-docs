@@ -96,7 +96,7 @@ When the fallback source prices a market, the confidence band comes from a GJR-G
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `EXPOSURE_CAPS_MODE` | `dryrun` | `off`, `dryrun` (logs the caps it would post) or `live`. Every 30 minutes the primary keeper writes the nightly cr-targets job's `exposure_caps_atoms` to each market's `Clp.oi_cap` with `update_oi_cap`: any decrease at once, an increase only above 1%. It holds the on-chain cap when the file is missing or over 48 h old, when a market has no entry, or when a target is under \$1, and it never posts 0. Any other value means `dryrun`. See [Solvency → Exposure cap](/concepts/solvency#6-exposure-cap). |
+| `EXPOSURE_CAPS_MODE` | `dryrun` | `off`, `dryrun` (logs the caps it would post) or `live`. Every 30 minutes the primary keeper writes the nightly cr-targets job's `exposure_caps_atoms` (sized under `CR_COPULA=student-t` by default, alongside `pair_caps`) to each market's `Clp.oi_cap` with `update_oi_cap`: any decrease at once, an increase only above 1%. It holds the on-chain cap when the file is missing or over 48 h old, when a market has no entry, or when a target is under \$1, and it never posts 0. Any other value means `dryrun`. See [Solvency → Exposure cap](/concepts/solvency#6-exposure-cap). |
 | `LIQUIDITY_REALLOCATOR_MODE` | `live` | `off`, `dryrun` (logs the moves) or `live`. Keeps each market's CLP vault between its working need and twice that need, topping up from the treasury and returning the rest, and runs the treasury backstop (`backstop_market`). |
 | `LIQUIDITY_REALLOCATOR_INTERVAL_SECS` | `30` | Cadence, minimum 30. The working need counts every consumer run that fits in one tick, so a longer tick widens the band. |
 | `TREASURY_BACKSTOP_MAX_TARGET_BPS` | `13000` | Highest collateral ratio the treasury backstop fills a market to, in bps of claims, clamped to 10,000 to 15,000. Below it, a market is filled to its posted target. |
@@ -116,9 +116,10 @@ When the fallback source prices a market, the confidence band comes from a GJR-G
 | Variable | Default | Meaning |
 |---|---|---|
 | `IMBALANCE_CONTROL_MODE` | `live` | `off`, `dryrun` (logs the plan) or `live`. The daily collateral targets assume it runs live, and plan without it for any market whose imbalance leaves twice the band. Every 900 s, for each active market with a price under 240 s old, it redeems the CLP's surplus of the heavier leg with `vault_redeem_single` until the book's long and short values are back in balance. |
-| `IMBALANCE_BAND` | `0.05` | How far the imbalance β = (L − S)/(L + S) may drift from its target before it acts. |
+| `IMBALANCE_BAND` | unset (derived) | Optional override for how far β = (L − S)/(L + S) may drift before acting (clamped to `[0.005, 0.5]`). When unset, derived per market from live mint fee `f` and recent annual vol σ as `0.05 × ((f / 18) × (0.25 / σ)^2)^(1/3)` in `[0.015, 0.10]` (0.05 fallback). |
 | `IMBALANCE_TARGETS` | empty | Per-market targets for β, as `SYM=β,…`. Unlisted markets target 0. |
-| `IMBALANCE_MAX_USD` | `50000` | Most it redeems in one market in one tick. |
+| `IMBALANCE_MAX_FRAC` | `0.10` | Dimensionless per-tick cap as a share of total market claims `L + S` (clamped to `[0.01, 1.0]`, floored at `IMBALANCE_MIN_USD`). |
+| `IMBALANCE_MAX_USD` | unset | Optional operator hard dollar ceiling per market per tick on top of `IMBALANCE_MAX_FRAC`. |
 | `IMBALANCE_KEEP_BPS` | unset | Overrides the CLP's stock share per leg (bps of the market's claims, at most 500). Unset, it follows the daily job's value, or 50 if the file is missing or over 48 hours old. |
 | `IMBALANCE_MIN_USD` | `100` | Smallest redemption or trim it sends. |
 
@@ -188,7 +189,7 @@ The allocator's limits come from the stress assumptions below and the treasury b
 | `YIELD_VENUE_LOSS_SHARE_TIER2` | `0.25` | The same loss-budget share for Tier-2 venues (Save). MarginFi is disabled in the plan. |
 | `YIELD_VENUE_BASE_LGD_TIER1` | `0.25` | Base loss-given-default for Tier-1 venues at or below stress utilization. |
 | `YIELD_VENUE_BASE_LGD_TIER2` | `0.5` | Base loss-given-default for Tier-2 venues at or below stress utilization. |
-| `YIELD_LGD_STRESS_UTILIZATION` | `0.9` | Pool utilization above which LGD ramps linearly from base LGD to 1.0 at full utilization (non-operational venues always use 1.0). |
+| `YIELD_LGD_STRESS_UTILIZATION` | `0.9` | Ceiling on the pool utilization above which LGD ramps linearly from base LGD to 1.0 at full utilization. For any reserve whose on-chain borrow curve has an interior kink `U_kink` in `[0.50, 0.99]`, the ramp starts at `min(U_kink, YIELD_LGD_STRESS_UTILIZATION)` (non-operational venues always use 1.0). |
 | `YIELD_VENUE_MAX_EXPOSURE_MULT` | `2.0` | Hard concentration cap on raw exposure per venue as a multiple of first-loss capital. |
 | `YIELD_EXIT_LIQUIDITY_SHARE` | `0.5` | Largest share of a venue's withdrawable liquidity the protocol may hold. |
 | `YIELD_SPOT_WEIGHT` | `0.25` | Weight of today's rate against the 30-day mean. |

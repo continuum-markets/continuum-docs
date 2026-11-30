@@ -97,7 +97,7 @@ description: Continuum-specific terms in one place.
 
 **OI** (Open Interest) - Outstanding token supply, tracked per leg on the `Market` account (`total_l_supply`, `total_s_supply`). The exposure cap works on traders' net position, not on OI.
 
-**`oi_cap`** - The exposure cap stored on each market's `Clp` account, in cUSDC atoms (0 means uncapped). It bounds traders' net position E. The keeper posts it nightly. → [Exposure cap](/concepts/solvency#6-exposure-cap).
+**`oi_cap`** - The exposure cap stored on each market's `Clp` account, in cUSDC atoms (0 means uncapped). It bounds traders' net position E. The nightly cr-targets job sizes it under a Student-t copula (alongside paired open-interest caps `pair_caps` for gross paired OI H) and the keeper posts `oi_cap` nightly. → [Exposure cap](/concepts/solvency#6-exposure-cap).
 
 **Exposure (E)** - Traders' net position in a market: `(L supply − CLP-held L) · l_nav − (S supply − CLP-held S) · s_nav`. CLP-held is the pool's synth vault plus the CLP's own token account for that leg. Above 0, traders are net long and the treasury is net short.
 
@@ -161,7 +161,7 @@ description: Continuum-specific terms in one place.
 
 **Worst-case quoting** - Mint and redeem price each leg against the user by a price band c: mint values L at P + c and S at `K / (P − c) × γ(P − c)`, redeem L at P − c and S at `K / (P + c) × γ(P + c)`. See **Price band**. A per-market switch (`worst_case_config.enabled`), on for all ten live markets since 21 Nov 2026, when QQQ's was switched on. With it off there is no band.
 
-**Yield allocator** - The keeper task that decides how much of each market's collateral to lend, and where, from live mainnet venue state. Each venue's modeled loss (`position × LGD(u)`) across all markets is capped at its tier share of first-loss capital (50% Tier 1, 25% Tier 2, bounded by `1 / failures_covered`), with base LGD of 25% (Tier 1) or 50% (Tier 2) ramping linearly to 100% above 90% utilization, plus a hard 2× first-loss concentration ceiling. First-loss capital is the treasury (`global_vault` cash plus `TreasuryYield.principal`) plus half of all markets' collateral above 100%. It lends only on mainnet with `COLLATERAL_YIELD_ENABLED=true`. On devnet an emulator credits the interest its plan would earn. Every live market has `yield_enabled = true` as of 11 Oct 2026, and new markets start with it true. Harvested yield is added to the market's own collateral.
+**Yield allocator** - The keeper task that decides how much of each market's collateral to lend, and where, from live mainnet venue state. Each venue's modeled loss (`position × LGD(u)`) across all markets is capped at its tier share of first-loss capital (50% Tier 1, 25% Tier 2, bounded by `1 / failures_covered`), with base LGD of 25% (Tier 1) or 50% (Tier 2) ramping linearly to 100% above each reserve's on-chain borrow-curve kink (capped at 90% utilization), plus a hard 2× first-loss concentration ceiling. First-loss capital is the treasury (`global_vault` cash plus `TreasuryYield.principal`) plus half of all markets' collateral above 100%. It lends only on mainnet with `COLLATERAL_YIELD_ENABLED=true`. On devnet an emulator credits the interest its plan would earn. Every live market has `yield_enabled = true` as of 11 Oct 2026, and new markets start with it true. Harvested yield is added to the market's own collateral.
 
 ## See also
 
