@@ -45,7 +45,7 @@ E is traders' net exposure, measured by the same code the cap uses, and `oi_cap`
 
 - It is 0 while the market is uncapped, balanced or short-heavy.
 - It is full once traders' net long has averaged half the cap.
-- The average moves at most once every 900 seconds, so cranking it every second can neither freeze it nor speed it up.
+- The average moves at most once every 900 seconds, so cranking it every second can neither freeze it nor speed it up. The 14-day time constant (`τ = 1,209,600 s`) is bounded against wash-farming by the mint/redeem round-trip hurdle (`min_anti_gaming_tau_secs`), and the program also ships an asymmetric two-timescale EMA helper (`step_ema_asym`, slower attack than release) ready for any future governance tightening without changing account layout.
 
 The rate is therefore 0 until a market's exposure cap is live and traders are net long in it.
 
