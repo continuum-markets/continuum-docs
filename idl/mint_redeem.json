@@ -507,6 +507,68 @@
       ]
     },
     {
+      "name": "configure_price_band",
+      "docs": [
+        "Set the price band's rule (r70). With both values above zero, the band",
+        "mint and redeem quote against is `sigmas x confidence x sqrt(age /",
+        "horizon)`: it widens with the age of the price, and the risk state no",
+        "longer scales it. Both zero restores the risk state's multiple."
+      ],
+      "discriminator": [
+        215,
+        123,
+        33,
+        187,
+        4,
+        190,
+        9,
+        22
+      ],
+      "accounts": [
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.asset_symbol",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "market"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "sigmas_x100",
+          "type": "u16"
+        },
+        {
+          "name": "horizon_secs",
+          "type": "u16"
+        }
+      ]
+    },
+    {
       "name": "configure_risk_fees",
       "docs": [
         "Configure risk-based fee parameters (admin only)"
@@ -790,40 +852,25 @@
       ]
     },
     {
-      "name": "deploy_collateral_to_yield",
+      "name": "deploy_to_jupiter_lend",
       "docs": [
-        "Deploy a portion of idle collateral to a lending protocol (keeper only).",
-        "",
-        "This instruction moves USDC from the collateral vault to the keeper's",
-        "intermediary account. The keeper then deposits it into Kamino/MarginFi",
-        "in the next instruction of the same atomic transaction.",
-        "",
-        "AUDIT H2 (custody — REMAINING WORK, needs venue integration + governance):",
-        "funds transit a keeper-owned ATA with NO on-chain proof they reach a",
-        "venue; `deployed_to_yield` is a keeper-asserted scalar. The bound today is",
-        "`yield_ceiling_bps` (a fraction of THIS market's total_collateral). Full",
-        "fix (not doable without external CPI wiring / an ops decision):",
-        "1. CPI directly into a WHITELISTED venue so the deposit is proven",
-        "on-chain (or constrain the destination to an admin-approved",
-        "intermediary pubkey — needs a new Market field + realloc migration).",
-        "2. Move `configure_yield_ceiling` + this instruction's authority behind",
-        "a multisig/timelock (ops).",
-        "3. Per-tx / rolling-window cap (needs Market window state → realloc).",
-        "Compensating controls now: `mark_yield_impairment` (M2) socializes a",
-        "venue loss; the off-chain `yield-vault-reconciler` + `solvency-monitor`",
-        "scripts alert when venue-redeemable < deployed_to_yield."
+        "Lend collateral to Jupiter Lend Earn (keeper only)."
       ],
       "discriminator": [
-        64,
-        186,
-        222,
-        148,
-        67,
-        180,
-        139,
-        19
+        171,
+        190,
+        208,
+        79,
+        2,
+        208,
+        102,
+        74
       ],
       "accounts": [
+        {
+          "name": "keeper",
+          "signer": true
+        },
         {
           "name": "market",
           "writable": true,
@@ -849,44 +896,356 @@
           }
         },
         {
-          "name": "keeper",
-          "docs": [
-            "Must be the market's keeper_authority"
-          ],
-          "signer": true
-        },
-        {
           "name": "collateral_vault",
-          "docs": [
-            "Collateral vault owned by the market PDA"
-          ],
           "writable": true
         },
         {
-          "name": "keeper_usdc_account",
-          "docs": [
-            "Keeper's USDC intermediary account (destination before lending deposit).",
-            "Must be owned by the keeper signer."
-          ],
+          "name": "venue",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  118,
+                  101,
+                  110,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "venue.venue_state",
+                "account": "YieldVenue"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  112,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "venue"
+              }
+            ]
+          }
+        },
+        {
+          "name": "yield_auth",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "staging",
           "writable": true
+        },
+        {
+          "name": "receipt",
+          "writable": true
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "lending_admin",
+          "address": "5nmGjA4s7ATzpBQXC5RNceRpaJ7pYw2wKsNBWyuSAZV6"
+        },
+        {
+          "name": "lending",
+          "writable": true
+        },
+        {
+          "name": "f_token_mint",
+          "writable": true
+        },
+        {
+          "name": "supply_token_reserves_liquidity",
+          "writable": true
+        },
+        {
+          "name": "lending_supply_position_on_liquidity",
+          "writable": true
+        },
+        {
+          "name": "rate_model"
+        },
+        {
+          "name": "jup_vault",
+          "writable": true
+        },
+        {
+          "name": "liquidity",
+          "writable": true
+        },
+        {
+          "name": "liquidity_program",
+          "address": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC"
+        },
+        {
+          "name": "rewards_rate_model"
+        },
+        {
+          "name": "lending_program",
+          "address": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9"
         },
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         },
         {
-          "name": "collateral_authority",
-          "optional": true
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": [
         {
-          "name": "amount",
-          "type": "u64"
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "VenueDeployParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "deploy_to_kamino",
+      "docs": [
+        "Lend collateral to a Kamino Main reserve (keeper only)."
+      ],
+      "discriminator": [
+        179,
+        81,
+        248,
+        134,
+        98,
+        17,
+        216,
+        123
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "signer": true
         },
         {
-          "name": "_protocol",
-          "type": "u8"
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.asset_symbol",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "collateral_vault",
+          "writable": true
+        },
+        {
+          "name": "venue",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  118,
+                  101,
+                  110,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "venue.venue_state",
+                "account": "YieldVenue"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  112,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "venue"
+              }
+            ]
+          }
+        },
+        {
+          "name": "yield_auth",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "staging",
+          "writable": true
+        },
+        {
+          "name": "receipt",
+          "writable": true
+        },
+        {
+          "name": "reserve",
+          "writable": true
+        },
+        {
+          "name": "lending_market",
+          "address": "7u3HeHxYDLhnCoErrtycNokbQYbWGzLs6JSDqGAv5PfF"
+        },
+        {
+          "name": "lending_market_authority"
+        },
+        {
+          "name": "reserve_liquidity_mint"
+        },
+        {
+          "name": "reserve_liquidity_supply",
+          "writable": true
+        },
+        {
+          "name": "reserve_collateral_mint",
+          "writable": true
+        },
+        {
+          "name": "klend_program",
+          "address": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD"
+        },
+        {
+          "name": "instruction_sysvar",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "VenueDeployParams"
+            }
+          }
         }
       ]
     },
@@ -1181,11 +1540,13 @@
       "docs": [
         "Harvest net collateral yield INTO this market's collateral (keeper only).",
         "",
-        "Call after recall_collateral_from_yield: principal goes back to the vault,",
-        "then this deposits the net interest (yield_amount) into the same vault and",
-        "credits it to `total_collateral`, so the yield raises this market's CR by",
-        "exactly that amount. Collateral yield is protocol-side; whatever ends up",
-        "above the buffer target still reaches the CLP through `withdraw_excess_to_clp`."
+        "Pays `yield_amount` in from the keeper's OWN token account and credits it",
+        "to `total_collateral`, so it raises this market's CR by exactly that",
+        "amount. Venue yield no longer comes this way on mainnet: the venue recalls",
+        "(`recall_from_kamino`, `recall_from_jupiter_lend`) book it from measured",
+        "cost basis. This stays for the devnet emulator, which has no venue. Funds",
+        "only move into the vault. Whatever ends up above the buffer target still",
+        "reaches the CLP through `withdraw_excess_to_clp`."
       ],
       "discriminator": [
         202,
@@ -1250,6 +1611,78 @@
         {
           "name": "yield_amount",
           "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "init_yield_config",
+      "docs": [
+        "Create the yield roles (upgrade authority only, once)."
+      ],
+      "discriminator": [
+        157,
+        80,
+        23,
+        30,
+        224,
+        144,
+        86,
+        149
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "yield_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program",
+          "docs": [
+            "The signer must be this program's upgrade authority."
+          ],
+          "address": "5MBjhNUUguLTPNR5WG6YBUUw7vUcxQ14ARw3NsS3rKu4"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "YieldRolesParams"
+            }
+          }
         }
       ]
     },
@@ -1649,8 +2082,10 @@
       "docs": [
         "Write down an impaired yield deployment (admin/governance only; audit M2).",
         "",
-        "`recall_collateral_from_yield` only ever decrements `deployed_to_yield` by",
-        "what physically returns, and never touches `total_collateral`. So if a",
+        "A venue recall (venue_yield.rs) only ever decrements `deployed_to_yield` by",
+        "what physically returns, and never takes a loss out of `total_collateral`",
+        "(an unrealized one first leaves a position's cost basis through",
+        "`writedown_yield_position`). So if a",
         "lending venue freezes or loses principal, `total_collateral` (the solvency",
         "source of truth the CR/haircut math reads) keeps reporting phantom",
         "backing: the CR check returns \"fully collateralized\", early redeemers exit",
@@ -1834,6 +2269,360 @@
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "open_yield_position",
+      "docs": [
+        "Create a market's position at a venue and its staging/receipt accounts",
+        "(keeper or yield admin)."
+      ],
+      "discriminator": [
+        140,
+        153,
+        190,
+        75,
+        88,
+        229,
+        86,
+        40
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "yield_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.asset_symbol",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "venue",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  118,
+                  101,
+                  110,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "venue.venue_state",
+                "account": "YieldVenue"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  112,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "venue"
+              }
+            ]
+          }
+        },
+        {
+          "name": "yield_auth",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "liquidity_mint"
+        },
+        {
+          "name": "receipt_mint"
+        },
+        {
+          "name": "staging",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "yield_auth"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "liquidity_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "receipt",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "yield_auth"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "receipt_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
     },
     {
       "name": "permissionless_burn",
@@ -2153,25 +2942,49 @@
       ]
     },
     {
-      "name": "recall_collateral_from_yield",
+      "name": "recall_from_jupiter_lend",
       "docs": [
-        "Recall collateral previously deployed to a lending protocol (keeper only).",
-        "",
-        "The keeper first withdraws from Kamino/MarginFi (returning principal to",
-        "keeper's ATA), then calls this instruction in the same transaction to",
-        "move the funds back into the collateral vault and update accounting."
+        "Bring collateral home from Jupiter Lend Earn (keeper/guardian/admins; anyone when open)."
       ],
       "discriminator": [
-        132,
-        105,
-        243,
-        82,
-        73,
-        200,
-        201,
-        32
+        16,
+        113,
+        59,
+        81,
+        67,
+        48,
+        68,
+        126
       ],
       "accounts": [
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "yield_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
         {
           "name": "market",
           "writable": true,
@@ -2197,22 +3010,366 @@
           }
         },
         {
-          "name": "keeper",
+          "name": "collateral_vault",
+          "writable": true
+        },
+        {
+          "name": "venue",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  118,
+                  101,
+                  110,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "venue.venue_state",
+                "account": "YieldVenue"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  112,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "venue"
+              }
+            ]
+          }
+        },
+        {
+          "name": "yield_auth",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "staging",
+          "writable": true
+        },
+        {
+          "name": "receipt",
+          "writable": true
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "lending_admin",
+          "address": "5nmGjA4s7ATzpBQXC5RNceRpaJ7pYw2wKsNBWyuSAZV6"
+        },
+        {
+          "name": "lending",
+          "writable": true
+        },
+        {
+          "name": "f_token_mint",
+          "writable": true
+        },
+        {
+          "name": "supply_token_reserves_liquidity",
+          "writable": true
+        },
+        {
+          "name": "lending_supply_position_on_liquidity",
+          "writable": true
+        },
+        {
+          "name": "rate_model"
+        },
+        {
+          "name": "jup_vault",
+          "writable": true
+        },
+        {
+          "name": "liquidity",
+          "writable": true
+        },
+        {
+          "name": "liquidity_program",
+          "address": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC"
+        },
+        {
+          "name": "rewards_rate_model"
+        },
+        {
+          "name": "lending_program",
+          "address": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "VenueRecallParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "recall_from_kamino",
+      "docs": [
+        "Bring collateral home from a Kamino reserve (keeper/guardian/admins; anyone when open)."
+      ],
+      "discriminator": [
+        133,
+        175,
+        209,
+        248,
+        145,
+        104,
+        47,
+        190
+      ],
+      "accounts": [
+        {
+          "name": "caller",
           "signer": true
         },
         {
+          "name": "yield_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.asset_symbol",
+                "account": "Market"
+              }
+            ]
+          }
+        },
+        {
           "name": "collateral_vault",
-          "docs": [
-            "Collateral vault (destination for recalled funds)"
-          ],
           "writable": true
         },
         {
-          "name": "keeper_usdc_account",
-          "docs": [
-            "Keeper's USDC account (source — keeper has withdrawn from lending protocol)"
-          ],
+          "name": "venue",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  118,
+                  101,
+                  110,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "venue.venue_state",
+                "account": "YieldVenue"
+              }
+            ]
+          }
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  112,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "venue"
+              }
+            ]
+          }
+        },
+        {
+          "name": "yield_auth",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "staging",
           "writable": true
+        },
+        {
+          "name": "receipt",
+          "writable": true
+        },
+        {
+          "name": "reserve",
+          "writable": true
+        },
+        {
+          "name": "lending_market",
+          "address": "7u3HeHxYDLhnCoErrtycNokbQYbWGzLs6JSDqGAv5PfF"
+        },
+        {
+          "name": "lending_market_authority"
+        },
+        {
+          "name": "reserve_liquidity_mint"
+        },
+        {
+          "name": "reserve_collateral_mint",
+          "writable": true
+        },
+        {
+          "name": "reserve_liquidity_supply",
+          "writable": true
+        },
+        {
+          "name": "klend_program",
+          "address": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD"
+        },
+        {
+          "name": "instruction_sysvar",
+          "address": "Sysvar1nstructions1111111111111111111111111"
         },
         {
           "name": "token_program",
@@ -2221,12 +3378,12 @@
       ],
       "args": [
         {
-          "name": "amount",
-          "type": "u64"
-        },
-        {
-          "name": "_protocol",
-          "type": "u8"
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "VenueRecallParams"
+            }
+          }
         }
       ]
     },
@@ -2571,6 +3728,188 @@
         {
           "name": "token_amount",
           "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "reduce_market_yield",
+      "docs": [
+        "Lower a market's yield ceiling or switch its yield off, at once (guardian,",
+        "yield admin or market authority). Raising stays with `configure_yield_ceiling`."
+      ],
+      "discriminator": [
+        196,
+        122,
+        19,
+        124,
+        88,
+        15,
+        143,
+        61
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "yield_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.asset_symbol",
+                "account": "Market"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "ReduceMarketYieldParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "register_yield_venue",
+      "docs": [
+        "Register a lending reserve, disabled (yield admin only)."
+      ],
+      "discriminator": [
+        219,
+        232,
+        136,
+        89,
+        166,
+        150,
+        128,
+        132
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "yield_config"
+          ]
+        },
+        {
+          "name": "yield_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "venue",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  118,
+                  101,
+                  110,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "venue_state"
+              }
+            ]
+          }
+        },
+        {
+          "name": "venue_state"
+        },
+        {
+          "name": "liquidity_mint"
+        },
+        {
+          "name": "receipt_mint"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "RegisterVenueParams"
+            }
+          }
         }
       ]
     },
@@ -3145,6 +4484,151 @@
       ]
     },
     {
+      "name": "set_yield_roles",
+      "docs": [
+        "Replace the yield admin and guardian (yield admin only)."
+      ],
+      "discriminator": [
+        4,
+        167,
+        35,
+        11,
+        146,
+        129,
+        71,
+        229
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "yield_config"
+          ]
+        },
+        {
+          "name": "yield_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "YieldRolesParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_yield_venue",
+      "docs": [
+        "Enable/disable a venue or change its cap. The guardian may only disable or lower."
+      ],
+      "discriminator": [
+        74,
+        184,
+        172,
+        156,
+        160,
+        99,
+        145,
+        31
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "signer": true
+        },
+        {
+          "name": "yield_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "venue",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  118,
+                  101,
+                  110,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "venue.venue_state",
+                "account": "YieldVenue"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "SetVenueParams"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "settle_redemption",
       "docs": [
         "Pay the largest part of a request the vault's cash covers now (keeper",
@@ -3198,8 +4682,8 @@
         {
           "name": "keeper",
           "docs": [
-            "The keeper. Same signer as `recall_collateral_from_yield`, so a recall",
-            "and the settle it pays for share one transaction."
+            "The keeper. Same signer as `recall_from_kamino` / `recall_from_jupiter_lend`,",
+            "so a recall and the settle it pays for share one transaction."
           ],
           "signer": true
         },
@@ -4038,6 +5522,182 @@
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "writedown_yield_position",
+      "docs": [
+        "Write down an unrealized venue loss and book it at once, treasury first",
+        "(yield admin or market authority)."
+      ],
+      "discriminator": [
+        16,
+        10,
+        112,
+        202,
+        251,
+        128,
+        184,
+        212
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The yield admin or the market authority (both a Squads multisig at mainnet)."
+          ],
+          "signer": true
+        },
+        {
+          "name": "yield_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market.asset_symbol",
+                "account": "Market"
+              }
+            ]
+          },
+          "relations": [
+            "position"
+          ]
+        },
+        {
+          "name": "market_advance",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116,
+                  95,
+                  97,
+                  100,
+                  118,
+                  97,
+                  110,
+                  99,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              }
+            ]
+          }
+        },
+        {
+          "name": "venue",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  118,
+                  101,
+                  110,
+                  117,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "venue.venue_state",
+                "account": "YieldVenue"
+              }
+            ]
+          },
+          "relations": [
+            "position"
+          ]
+        },
+        {
+          "name": "position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  121,
+                  105,
+                  101,
+                  108,
+                  100,
+                  95,
+                  112,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market"
+              },
+              {
+                "kind": "account",
+                "path": "venue"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
     }
   ],
   "accounts": [
@@ -4078,6 +5738,45 @@
         160,
         31,
         58
+      ]
+    },
+    {
+      "name": "YieldConfig",
+      "discriminator": [
+        249,
+        13,
+        186,
+        63,
+        85,
+        7,
+        255,
+        18
+      ]
+    },
+    {
+      "name": "YieldPosition",
+      "discriminator": [
+        77,
+        217,
+        160,
+        86,
+        158,
+        186,
+        248,
+        193
+      ]
+    },
+    {
+      "name": "YieldVenue",
+      "discriminator": [
+        102,
+        6,
+        108,
+        179,
+        170,
+        114,
+        86,
+        13
       ]
     }
   ],
@@ -4213,6 +5912,19 @@
       ]
     },
     {
+      "name": "MarketYieldReduced",
+      "discriminator": [
+        90,
+        37,
+        196,
+        229,
+        94,
+        69,
+        107,
+        180
+      ]
+    },
+    {
       "name": "PairedActionExecuted",
       "discriminator": [
         7,
@@ -4223,6 +5935,19 @@
         52,
         131,
         212
+      ]
+    },
+    {
+      "name": "PriceBandSet",
+      "discriminator": [
+        215,
+        139,
+        158,
+        35,
+        50,
+        216,
+        157,
+        161
       ]
     },
     {
@@ -4262,6 +5987,84 @@
         61,
         27,
         245
+      ]
+    },
+    {
+      "name": "YieldDeployed",
+      "discriminator": [
+        18,
+        91,
+        33,
+        167,
+        13,
+        129,
+        148,
+        201
+      ]
+    },
+    {
+      "name": "YieldPositionWrittenDown",
+      "discriminator": [
+        9,
+        74,
+        112,
+        62,
+        50,
+        29,
+        137,
+        84
+      ]
+    },
+    {
+      "name": "YieldRecalled",
+      "discriminator": [
+        4,
+        161,
+        70,
+        28,
+        33,
+        210,
+        166,
+        234
+      ]
+    },
+    {
+      "name": "YieldRolesSet",
+      "discriminator": [
+        184,
+        250,
+        241,
+        153,
+        164,
+        202,
+        106,
+        64
+      ]
+    },
+    {
+      "name": "YieldVenueRegistered",
+      "discriminator": [
+        94,
+        177,
+        187,
+        84,
+        181,
+        86,
+        38,
+        68
+      ]
+    },
+    {
+      "name": "YieldVenueSet",
+      "discriminator": [
+        64,
+        217,
+        205,
+        133,
+        89,
+        57,
+        201,
+        207
       ]
     }
   ],
@@ -4595,6 +6398,61 @@
       "code": 6065,
       "name": "BookFeeTooHigh",
       "msg": "Order-book fee above MAX_BOOK_FEE_BPS"
+    },
+    {
+      "code": 6066,
+      "name": "InvalidPriceBand",
+      "msg": "Price band: 0.5 to 10 standard deviations over 1 to 3600 s, or both zero for off"
+    },
+    {
+      "code": 6067,
+      "name": "YieldVenueDisabled",
+      "msg": "Yield venue is disabled: deposits are refused, recalls still work"
+    },
+    {
+      "code": 6068,
+      "name": "YieldVenueCapExceeded",
+      "msg": "This deposit would take the venue past its cap"
+    },
+    {
+      "code": 6069,
+      "name": "YieldVenueMismatch",
+      "msg": "A venue account is not the registered or pinned one"
+    },
+    {
+      "code": 6070,
+      "name": "YieldAccountMismatch",
+      "msg": "Staging or receipt account is not this market's yield account"
+    },
+    {
+      "code": 6071,
+      "name": "YieldDeltaMismatch",
+      "msg": "Measured token movement does not match the request"
+    },
+    {
+      "code": 6072,
+      "name": "YieldReceiptsBelowMinimum",
+      "msg": "The venue minted fewer receipts than the minimum"
+    },
+    {
+      "code": 6073,
+      "name": "YieldRecallBelowMinimum",
+      "msg": "The recall returned less than the minimum"
+    },
+    {
+      "code": 6074,
+      "name": "YieldRecallNotOpen",
+      "msg": "Only the keeper, guardian or admins may recall unless the venue is off, yield is off or the vault is under its floor"
+    },
+    {
+      "code": 6075,
+      "name": "YieldGuardianCanOnlyReduce",
+      "msg": "The guardian can only reduce yield risk"
+    },
+    {
+      "code": 6076,
+      "name": "YieldInvalidVenueState",
+      "msg": "Not a supported venue account for this kind, market and mints"
     }
   ],
   "types": [
@@ -5394,7 +7252,8 @@
           {
             "name": "dev_tax_pct",
             "docs": [
-              "Dev tax percentage (updated by keeper based on CLP TVL tiers)"
+              "Legacy fee-split percentage retained for account-layout compatibility.",
+              "Unused by mint/redeem: 100% of fees now route directly to `fee_recipient` (the treasury)."
             ],
             "type": "u8"
           },
@@ -5618,6 +7477,28 @@
             "type": "u16"
           },
           {
+            "name": "band_sigmas_x100",
+            "docs": [
+              "Standard deviations the band spans, in hundredths (200 = two). 0 = off."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "band_horizon_secs",
+            "docs": [
+              "Seconds over which `oracle_confidence` is one standard deviation of the",
+              "price. 0 = off."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "band_reserved",
+            "docs": [
+              "Stays zero."
+            ],
+            "type": "u32"
+          },
+          {
             "name": "reserved",
             "docs": [
               "Spare room so the next fields need no realloc. Stays zero."
@@ -5625,7 +7506,7 @@
             "type": {
               "array": [
                 "u64",
-                7
+                6
               ]
             }
           }
@@ -5721,6 +7602,30 @@
       }
     },
     {
+      "name": "MarketYieldReduced",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "yield_ceiling_bps",
+            "type": "u16"
+          },
+          {
+            "name": "yield_enabled",
+            "type": "bool"
+          },
+          {
+            "name": "by",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
       "name": "OracleType",
       "type": {
         "kind": "enum",
@@ -5810,6 +7715,37 @@
           {
             "name": "short_decimals",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PriceBandSet",
+      "docs": [
+        "Emitted by `configure_price_band`. Both new values zero: the rule is off."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "old_sigmas_x100",
+            "type": "u16"
+          },
+          {
+            "name": "old_horizon_secs",
+            "type": "u16"
+          },
+          {
+            "name": "sigmas_x100",
+            "type": "u16"
+          },
+          {
+            "name": "horizon_secs",
+            "type": "u16"
           }
         ]
       }
@@ -6050,6 +7986,50 @@
       }
     },
     {
+      "name": "ReduceMarketYieldParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "ceiling_bps",
+            "docs": [
+              "New ceiling; must not exceed the current one."
+            ],
+            "type": {
+              "option": "u16"
+            }
+          },
+          {
+            "name": "disable",
+            "docs": [
+              "Switch this market's yield off (new deposits refused, recall opens to all)."
+            ],
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RegisterVenueParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "VenueKind"
+              }
+            }
+          },
+          {
+            "name": "cap",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "RiskFeeConfig",
       "docs": [
         "Configuration for risk-based fee adjustments"
@@ -6180,6 +8160,26 @@
       }
     },
     {
+      "name": "SetVenueParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "enabled",
+            "type": {
+              "option": "bool"
+            }
+          },
+          {
+            "name": "cap",
+            "type": {
+              "option": "u64"
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "SettleRedemptionParams",
       "type": {
         "kind": "struct",
@@ -6189,6 +8189,65 @@
             "docs": [
               "Most L to settle in this call (`u64::MAX` = all that fits). The",
               "program shrinks it to what the vault's cash covers."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VenueDeployParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "docs": [
+              "Liquidity atoms to move from the vault into the venue."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "min_receipts",
+            "docs": [
+              "Least receipts the venue must mint, or the move reverts."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VenueKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Kamino"
+          },
+          {
+            "name": "JupiterLend"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VenueRecallParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "docs": [
+              "Kamino: receipts (cTokens) to redeem. Jupiter Lend: liquidity atoms to",
+              "withdraw, `u64::MAX` for the whole position."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "min_out",
+            "docs": [
+              "Least liquidity the vault must receive, or the move reverts."
             ],
             "type": "u64"
           }
@@ -6231,6 +8290,384 @@
               "Confidence multiplier in Stress state (also the starting point for Recovery Dutch auction)"
             ],
             "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "YieldConfig",
+      "docs": [
+        "Singleton `[\"yield_config\"]`: who may raise and who may reduce yield risk."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "docs": [
+              "Raises risk: registers and enables venues, raises caps. Squads at mainnet."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "guardian",
+            "docs": [
+              "Can only reduce risk, at once."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "reserved",
+            "type": {
+              "array": [
+                "u8",
+                63
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "YieldDeployed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "venue",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "receipts",
+            "type": "u64"
+          },
+          {
+            "name": "principal",
+            "type": "u64"
+          },
+          {
+            "name": "deployed_to_yield",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "YieldPosition",
+      "docs": [
+        "`[\"yield_pos\", market, venue]`: one market's position at one venue."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "venue",
+            "type": "pubkey"
+          },
+          {
+            "name": "principal",
+            "docs": [
+              "Cost basis still at the venue, in liquidity atoms."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "receipts",
+            "docs": [
+              "Receipts this position is known to hold (the receipt account may hold",
+              "more if someone donates; those come back as yield)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "realized_gain",
+            "docs": [
+              "Cumulative yield booked into `total_collateral` by recalls."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "realized_loss",
+            "docs": [
+              "Cumulative cost basis lost: recall shortfalls and write-downs. It stays in",
+              "`deployed_to_yield` until the authority books it."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "last_move_slot",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "reserved",
+            "type": {
+              "array": [
+                "u8",
+                63
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "YieldPositionWrittenDown",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "venue",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "principal",
+            "type": "u64"
+          },
+          {
+            "name": "treasury_absorbed",
+            "type": "u64"
+          },
+          {
+            "name": "charged_to_holders",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "YieldRecalled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "venue",
+            "type": "pubkey"
+          },
+          {
+            "name": "by",
+            "type": "pubkey"
+          },
+          {
+            "name": "receipts_burned",
+            "type": "u64"
+          },
+          {
+            "name": "received",
+            "type": "u64"
+          },
+          {
+            "name": "principal_released",
+            "type": "u64"
+          },
+          {
+            "name": "gain",
+            "type": "u64"
+          },
+          {
+            "name": "loss",
+            "type": "u64"
+          },
+          {
+            "name": "deployed_to_yield",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "YieldRolesParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "guardian",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "YieldRolesSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "guardian",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "YieldVenue",
+      "docs": [
+        "`[\"yield_venue\", venue_state]`: one lending reserve the program may use."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "VenueKind"
+              }
+            }
+          },
+          {
+            "name": "venue_state",
+            "docs": [
+              "Kamino: the reserve. Jupiter Lend: the `lending` account."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "liquidity_mint",
+            "docs": [
+              "The token lent (a market's `collateral_mint`)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "receipt_mint",
+            "docs": [
+              "Kamino: the reserve's collateral (cToken) mint. Jupiter: the fToken mint."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "enabled",
+            "docs": [
+              "Deposits allowed. Recalls never depend on it."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "cap",
+            "docs": [
+              "Most principal all markets together may have here, in liquidity atoms."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_principal",
+            "docs": [
+              "Principal all markets together have here (cost basis)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "reserved",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "YieldVenueRegistered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "venue",
+            "type": "pubkey"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "VenueKind"
+              }
+            }
+          },
+          {
+            "name": "venue_state",
+            "type": "pubkey"
+          },
+          {
+            "name": "liquidity_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "receipt_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "cap",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "YieldVenueSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "venue",
+            "type": "pubkey"
+          },
+          {
+            "name": "enabled",
+            "type": "bool"
+          },
+          {
+            "name": "cap",
+            "type": "u64"
+          },
+          {
+            "name": "by",
+            "type": "pubkey"
           }
         ]
       }
