@@ -6453,6 +6453,11 @@
       "code": 6076,
       "name": "YieldInvalidVenueState",
       "msg": "Not a supported venue account for this kind, market and mints"
+    },
+    {
+      "code": 6077,
+      "name": "YieldRecallPastFloor",
+      "msg": "A recall open only because the vault is under its floor may refill the vault to the floor, and no further"
     }
   ],
   "types": [
